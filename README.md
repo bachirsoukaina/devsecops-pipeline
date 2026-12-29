@@ -1,74 +1,93 @@
-<<<<<<< HEAD
-# Getting Started with Create React App
+# DevSecOps CI/CD Pipeline — Shift-Left Security Gates (AWS / EKS, Terraform)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+> **Warning — deliberately vulnerable lab project.** The application and the Terraform code contain intentional weaknesses (vulnerable dependencies, injection flaws, hard-coded demonstration secrets, publicly exposed cloud resources) so that the security controls have something to detect. Do not deploy it or run `terraform apply` against a real account.
 
-## Available Scripts
+## Project Overview
 
-In the project directory, you can run:
+A GitHub Actions pipeline that runs six categories of security controls against a small Spring Boot / React application, its container image and its infrastructure-as-code. This is a learning project, not a production system.
 
-### `npm start`
+## Security Objectives
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+- Detect security issues early, on every push and pull request ("shift-left").
+- Cover source code, dependencies, secrets, container image, infrastructure-as-code and the running application.
+- Report a failed pipeline whenever any control fails.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Architecture
 
-### `npm test`
+```mermaid
+flowchart LR
+    P[Push / pull request] --> S[GitLeaks<br/>secrets]
+    P --> A[SonarQube / SonarCloud<br/>SAST]
+    P --> D[OWASP Dependency-Check<br/>SCA]
+    P --> C[Trivy<br/>container image]
+    P --> I[Checkov<br/>IaC]
+    S & A & D & C & I --> Z[OWASP ZAP<br/>DAST]
+    Z --> R[Summary job<br/>fails if any control failed]
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The first five jobs run in parallel. The DAST job starts after them, whatever their result, and scans the backend started locally on the CI runner. The workflow has no image publishing or deployment stage.
 
-### `npm run build`
+Workflow triggers: push to `main` and `test-security-pipeline`, pull requests to `main`.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Technology Stack
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+| Layer | Technology |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5, Spring Security, Spring Data JPA, H2 |
+| Frontend | React 19, served by Nginx |
+| Containers | Docker (multi-stage builds) |
+| Orchestration | Kubernetes manifests |
+| Infrastructure-as-code | Terraform, AWS provider (VPC, public subnets, IAM roles, EKS 1.31 cluster and node group) |
+| CI/CD | GitHub Actions |
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Security Gates
 
-### `npm run eject`
+| Control | Tool | Scope | Job fails when |
+|---|---|---|---|
+| Secret scanning | GitLeaks (default and custom rules) | Git history | A secret pattern matches |
+| SAST | SonarQube (SonarCloud) | Backend code | The quality gate fails |
+| SCA | OWASP Dependency-Check | Backend dependencies | A vulnerability has CVSS ≥ 7 |
+| Container scanning | Trivy | Backend image | A Medium, High or Critical vulnerability is found |
+| IaC scanning | Checkov | Terraform, Dockerfiles, Kubernetes | A policy check fails |
+| DAST | OWASP ZAP baseline scan | Running backend endpoints | ZAP reports an alert |
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Job reports are uploaded as workflow artifacts and are subject to GitHub's retention period.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## Project Contributions
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Author's work, as recorded in this repository (the commit history has a single contributor account):
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+- AWS infrastructure described with Terraform.
+- GitHub Actions pipeline integrating the six security controls.
+- Introduction of test weaknesses in the application and infrastructure code.
 
-## Learn More
+Third-party security tools, actions and frameworks are the work of their respective projects. The frontend was initialized with Create React App.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Validation and Results
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+- Latest run on `main` at the time of writing (commit `a45dea9`, 18 June 2026): all six control jobs and the summary job ended in failure.
+- Detailed reports from that run are no longer retained, so individual failures are not attributed to specific findings here.
+- No detection rate, performance figure or remediation result is claimed.
 
-### Code Splitting
+## Limitations
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+- A failing run does not block merging: `main` has no branch protection, and there is no deployment stage to stop.
+- The ZAP job uses the baseline scan, which is passive; it is not an active penetration test.
+- SAST, SCA and container scanning cover the backend only.
+- `actions` for Trivy and Checkov are referenced by a moving branch rather than a pinned version.
+- `docker-compose.yml` refers to directories that do not exist (`demo-app`, `demo-frontend`).
+- The repository root duplicates parts of `backend/` and `frontend/`; the pipeline uses `backend/`.
+- `.gitignore` contains unresolved merge-conflict markers.
+- Kubernetes manifests reference local image names and are not deployed by the pipeline.
 
-### Analyzing the Bundle Size
+## Academic Context
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+Carried out in 2025–2026 during the author's engineering studies in cybersecurity at ENSA Marrakech.
 
-### Making a Progressive Web App
+## Documentation
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
-=======
-# devsecops-pipeline
->>>>>>> 3950f43b0fb2df745628ff83aa65aa88f0b8c0c6
+- [Pipeline definition](.github/workflows/devsecops-pipeline.yml)
+- [Terraform code](infrastructure/)
+- [Kubernetes manifests](kubernetes/)
+- [GitLeaks configuration](.gitleaks.toml)
+- [Workflow runs](https://github.com/bachirsoukaina/devsecops-pipeline/actions)
